@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { settle } from "../scripts/settle-lib.ts";
+import { settleFiles } from "../scripts/settle-lib.ts";
 import {
 	CHANNEL_ID,
 	createFakeFetch,
@@ -55,7 +55,7 @@ function firstEmbed() {
 
 function run(options: { month?: string; dryRun?: boolean; now?: Date } = {}) {
 	const { fetch } = createFakeFetch(new FakeGitHub(), discord);
-	return settle({
+	return settleFiles({
 		rootDir,
 		month: options.month,
 		dryRun: options.dryRun ?? false,
@@ -67,7 +67,7 @@ function run(options: { month?: string; dryRun?: boolean; now?: Date } = {}) {
 	});
 }
 
-describe("settle", () => {
+describe("settleFiles", () => {
 	it("前の月の台帳を精算して、設定したチャンネルに送る", async () => {
 		writeChannel();
 		writeLedger(

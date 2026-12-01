@@ -1,6 +1,7 @@
-// 月ごとの精算。台帳(ledger/)の前の月の記録から支払いの一覧を作り、/channel で設定したチャンネルに送る。
+// 手元の台帳(ledger/)のファイルで、月ごとの精算をする。送り先は /channel で設定したチャンネル。
 // 使い方: node scripts/settle.ts [--month 2026-10] [--dry-run]
-// GitHub Actions(.github/workflows/settle.yml)が、毎月1日に実行する。依存パッケージは要らない。
+// 毎月1日の精算はWorkerのCron Trigger(src/scheduled.ts)が行う。このスクリプトは、試すときや、
+// 手で送り直すとき(GitHub Actionsの .github/workflows/settle.yml)に使う。依存パッケージは要らない。
 //
 // 環境変数:
 //   DISCORD_BOT_TOKEN  Botのトークン(--dry-run なら要らない)
@@ -11,7 +12,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultFetch } from "../src/http.ts";
-import { settle } from "./settle-lib.ts";
+import { settleFiles } from "./settle-lib.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -23,7 +24,7 @@ const { values } = parseArgs({
 
 const env = process.env;
 try {
-	await settle({
+	await settleFiles({
 		rootDir: resolve(import.meta.dirname, ".."),
 		month: values.month || env.SETTLE_MONTH || undefined,
 		dryRun: values["dry-run"] || env.SETTLE_DRY_RUN === "true",

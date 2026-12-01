@@ -167,7 +167,43 @@ export class GitHubContents {
 		}
 	}
 
-	/** GitHubの画面で、ブランチの最新のファイルを開くURL */
+	/** ブランチの最新のコミットのSHA */
+	async headCommitSha(): Promise<string> {
+		const ref = encodeURIComponent(this.repository.branch);
+		const response = await this.request(
+			"GET",
+			`${GITHUB_API_BASE}/repos/${this.repository.repository}/commits/${ref}`,
+			undefined,
+			// このメディアタイプを指定すると、コミットのSHAだけが本文で返る
+			{ Accept: "application/vnd.github.sha" },
+		);
+		if (!response.ok) {
+			throw new GitHubApiError(
+				response.status,
+				`${this.repository.branch} のコミットを調べられませんでした(${response.status}): ${await readErrorMessage(response)}`,
+			);
+		}
+		const sha = (await response.text()).trim();
+		if (!/^[0-9a-f]{40,64}$/.test(sha)) {
+			throw new GitHubApiError(
+				response.status,
+				`${this.repository.branch} のコミットのSHAが読めませんでした`,
+			);
+		}
+		return sha;
+	}
+
+	/**
+	 * 読むファイルの版を、コミットに固定したもの。fileUrlも、そのコミットのファイルを開くURLになる。
+	 * 書き込みには使わない(コミットには書き込めない)
+	 */
+	atCommit(sha: string): GitHubContents {
+		return new GitHubContents({ ...this.repository, branch: sha }, this.fetch, {
+			retryDelayMs: this.retryDelayMs,
+		});
+	}
+
+	/** GitHubの画面で、ブランチの最新のファイル(atCommitで固定したものは、そのコミットのファイル)を開くURL */
 	fileUrl(path: string): string {
 		const encode = (value: string) =>
 			value.split("/").map(encodeURIComponent).join("/");
@@ -183,9 +219,11 @@ export class GitHubContents {
 		method: string,
 		url: string,
 		body?: unknown,
+		extraHeaders: Record<string, string> = {},
 	): Promise<Response> {
 		const headers: Record<string, string> = {
 			...GITHUB_HEADERS,
+			...extraHeaders,
 			Authorization: `Bearer ${await this.repository.token()}`,
 		};
 		if (body !== undefined) {

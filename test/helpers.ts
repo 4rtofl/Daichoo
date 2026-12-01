@@ -155,6 +155,8 @@ export class FakeGitHub {
 	readonly installationToken = "ghs_test_installation_token";
 	/** falseなら、Appがリポジトリにインストールされていないことにする */
 	appInstalled = true;
+	/** ブランチの最新のコミットのSHA */
+	readonly headSha = "0123456789abcdef0123456789abcdef01234567";
 	private nextSha = 1;
 
 	/** GitHub Appの認証(インストールの確認とトークンの発行)。JWTが付いていなければ401にする */
@@ -205,12 +207,22 @@ export class FakeGitHub {
 			return app;
 		}
 		const prefix = `https://api.github.com/repos/${REPOSITORY}/contents/`;
-		if (!request.url.startsWith(prefix)) {
+		const commitsPrefix = `https://api.github.com/repos/${REPOSITORY}/commits/`;
+		if (
+			!request.url.startsWith(prefix) &&
+			!request.url.startsWith(commitsPrefix)
+		) {
 			return null;
 		}
 		// 本物と同じく、Appのインストールのトークンがないと読み書きさせない
 		if (request.authorization !== `Bearer ${this.installationToken}`) {
 			return Response.json({ message: "Bad credentials" }, { status: 401 });
+		}
+		if (request.url.startsWith(commitsPrefix)) {
+			// Accept: application/vnd.github.sha のときと同じく、SHAだけを返す
+			return request.method === "GET"
+				? new Response(this.headSha)
+				: Response.json({ message: "Method Not Allowed" }, { status: 405 });
 		}
 		const path = decodeURIComponent(
 			request.url.slice(prefix.length).split("?")[0] ?? "",

@@ -59,7 +59,7 @@ Discordで使うだけなら「使い方」だけを読めば足ります。Bot�
 
 ### 毎月の精算
 
-- 毎月1日の9時17分(日本時間)に、GitHub Actionsが前の月の台帳を精算する
+- 毎月1日の9時17分(日本時間)に、Cloudflare WorkersのCron Triggerで、Botが前の月の台帳を精算する
 - 人ごとに「おごった額 − おごられた額」を出し、支払いの回数が少なくなるようにまとめる。割り勘は、払った人が、ほかの人に1人分ずつおごったものとして数える
 - そのため、直接おごってもらっていない人に支払うこともある。たとえば、AさんがBさんに1,000円、BさんがCさんに1,000円おごった月は、Bさんの差し引きが0円になるので、CさんがAさんに1,000円を支払う
 - 割り勘の1人分の1円未満の端数は、切り捨てずに分数のまま足していき、最後に支払い1回ずつの額を偶数丸め(銀行丸め)で円にする。偶数丸めでは、ちょうど0.5円のときは偶数になるほうに丸め(500.5円なら500円、501.5円なら502円)、それ以外は近いほうにする
@@ -123,22 +123,27 @@ AさんがBさんとCさんとの割り勘で3,000円を払った記録は、次
 
 ## 構成
 
-| 部分                      | 動くところ                                     | 役割                                                                                |
-| ------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Bot(`src/`)               | Cloudflare Workers                             | DiscordのInteractions(スラッシュコマンド)を受け、GitHub Appとして台帳にコミットする |
-| 精算(`scripts/settle.ts`) | GitHub Actions(`.github/workflows/settle.yml`) | 前の月の台帳から支払いの一覧を作り、Botのトークンでチャンネルに送る                 |
-| 台帳(`ledger/`)           | このリポジトリのmainブランチ                   | 記録と設定。Botと人が書き込み、精算のスクリプトが読む                               |
+| 部分                                  | 動くところ                                     | 役割                                                                                |
+| ------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Bot(`src/`)                           | Cloudflare Workers                             | DiscordのInteractions(スラッシュコマンド)を受け、GitHub Appとして台帳にコミットする |
+| 毎月の精算(`src/scheduled.ts`)        | Cloudflare WorkersのCron Trigger               | 毎月1日に、GitHubから前の月の台帳を読んで支払いの一覧を作り、チャンネルに送る       |
+| 手で実行する精算(`scripts/settle.ts`) | GitHub Actions(`.github/workflows/settle.yml`) | 手元の台帳で精算する。送り直すときや、送らずに内容を確かめるときに使う              |
+| 台帳(`ledger/`)                       | このリポジトリのmainブランチ                   | 記録と設定。Botと人が書き込み、精算が読む                                           |
 
-| ファイル                       | 役割                                                                                                               |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `src/index.ts`                 | Workerのエントリポイント(`/interactions` だけを受け付ける)                                                         |
-| `src/interactions/`            | 署名を確かめた後のコマンドの振り分けと、`/ogori`・`/warikan`・`/channel`・`/seisan` の処理、登録するコマンドの一覧 |
-| `src/ledger/`                  | 台帳のTSVと設定の読み書き、精算の計算(端数の足し合わせと偶数丸め)、精算の結果のメッセージ                          |
-| `src/github/contents.ts`       | GitHubのContents APIでのファイルの読み書き(書き込みが競合したら読み直してやり直す)                                 |
-| `src/github/app-auth.ts`       | GitHub Appの秘密鍵から、台帳のリポジトリを読み書きするトークンを発行してもらう                                     |
-| `src/discord/`                 | DiscordのAPIの呼び出しと、署名の確認                                                                               |
-| `src/texts.ts`                 | Discordに表示する文言                                                                                              |
-| `scripts/register-commands.ts` | スラッシュコマンドの登録                                                                                           |
+| ファイル                          | 役割                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `src/index.ts`                    | Workerのエントリポイント(`/interactions` だけを受け付ける。Cron Triggerで `src/scheduled.ts` を呼ぶ)               |
+| `src/scheduled.ts`                | 毎月1日の精算。ブランチの最新のコミットの台帳を読み、`src/ledger/settle.ts` で精算して送る                         |
+| `src/interactions/`               | 署名を確かめた後のコマンドの振り分けと、`/ogori`・`/warikan`・`/channel`・`/seisan` の処理、登録するコマンドの一覧 |
+| `src/ledger/`                     | 台帳のTSVと設定の読み書き、精算の計算(端数の足し合わせと偶数丸め)、精算の結果のメッセージ、精算して送る処理        |
+| `src/github/contents.ts`          | GitHubのContents APIでのファイルの読み書き(書き込みが競合したら読み直してやり直す)                                 |
+| `src/github/app-auth.ts`          | GitHub Appの秘密鍵から、台帳のリポジトリを読み書きするトークンを発行してもらう                                     |
+| `src/github/ledger-repository.ts` | Workerの設定から、台帳のリポジトリを読み書きするものを作る                                                         |
+| `src/discord/`                    | DiscordのAPIの呼び出しと、署名の確認                                                                               |
+| `src/texts.ts`                    | Discordに表示する文言                                                                                              |
+| `scripts/register-commands.ts`    | スラッシュコマンドの登録                                                                                           |
+
+毎月の精算(Worker)と手で実行する精算(スクリプト)は、同じ `src/ledger/settle.ts` を使います。違うのは台帳の読み方だけで、Workerは GitHub App でGitHubから、スクリプトは手元のファイルから読みます。
 
 精算のスクリプトは、依存パッケージを使わずに、Node.js 24で `node scripts/settle.ts` としてそのまま動きます。そのため、GitHub Actionsでは `pnpm install` をしません。
 
@@ -203,6 +208,7 @@ Botは、GitHub Appとして台帳にコミットします。コミットは、�
 - あとから秘密鍵を入れ替えるときは、`pnpm exec wrangler secret put GITHUB_APP_PRIVATE_KEY < 秘密鍵のファイル` を実行する
 - 7で保存するとき、DiscordがWorkerに確認のリクエストを送る。Public Key が違うと、保存できない
 - Workerのログは、`pnpm exec wrangler tail` で見られる
+- デプロイすると、`wrangler.jsonc` の `triggers.crons` で、毎月1日の精算の定期実行も設定される。Cloudflareのダッシュボードの、Workerの「Settings → Trigger Events」で確かめられる
 
 ### 4. コマンドを登録する
 
@@ -214,7 +220,7 @@ pnpm register-commands
 
 ### 5. GitHub Actionsにシークレットを入れる
 
-精算の結果を送るために、Botのトークンを入れます。
+手で精算を実行する(6の手順)ときに結果を送るために、Botのトークンを入れます。毎月1日の精算はWorkerが行うので、Workerのシークレットのトークンを使います。
 
 ```sh
 gh secret set DISCORD_BOT_TOKEN
@@ -242,6 +248,8 @@ pnpm typecheck   # 型チェック
 pnpm settle --dry-run --month 2026-10   # 手元の台帳で精算を試す(送らない)
 ```
 
+Workerの毎月の精算を手元で動かすときは、`pnpm exec wrangler dev --test-scheduled` で起動し、別の端末で `curl "http://localhost:8787/__scheduled?cron=17+0+1+*+*"` を実行します。`.env` の値で、GitHubの台帳を読み、実際にチャンネルに送るので気をつけてください。
+
 - WorkerのコードもWeb標準のAPIだけを使うので、テストはNode.jsで動かす。GitHubとDiscordのAPIは、`test/helpers.ts` の偽物に差し替える
 - 精算のスクリプトはビルドせずに動かす。そのため、`src/` のコードでは、import のパスに `.ts` を付ける
 - enumのように、型を取り除くだけでは動かない書き方も使わない(`tsconfig.json` の `erasableSyntaxOnly` で確かめている)
@@ -249,14 +257,13 @@ pnpm settle --dry-run --month 2026-10   # 手元の台帳で精算を試す(送�
 
 ## 困ったとき
 
-| 症状                                              | 直し方                                                                                                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Botがオフラインに見える                           | DiscordのInteractionsだけで動くBotなので、いつもオフラインに見える。コマンドは使える                                                                   |
-| `/ogori` や `/warikan` などのコマンドが出てこない | `pnpm register-commands` を実行する。`/channel` は、サーバー管理の権限がない人には出ない                                                               |
-| 「このサーバーでは使えません」と出る              | `wrangler.jsonc` の `DISCORD_GUILD_ID` が、そのサーバーのIDか確かめてから、デプロイし直す                                                              |
-| 「台帳に記録できませんでした」と出る              | Cloudflareのダッシュボードで、Workerのログを見る。GitHub Appがこのリポジトリに入っているか、`GITHUB_APP_CLIENT_ID` と秘密鍵が同じAppのものかを確かめる |
-| 「台帳のファイル … の書き方が正しくない」と出る   | 返事に出た行番号の行を、GitHubで直す                                                                                                                   |
-| 1日になっても精算の結果が届かない                 | 「Actions → Settle」の実行結果を見る。送り先が未設定なら `/channel` を実行し、失敗していたら手で実行する                                               |
-| Settle が「disabled」になっている                 | 公開リポジトリでは、60日間アクティビティがないと、GitHubが定期実行を止める。「Actions → Settle」で有効に戻す                                           |
+| 症状                                              | 直し方                                                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Botがオフラインに見える                           | DiscordのInteractionsだけで動くBotなので、いつもオフラインに見える。コマンドは使える                                                                           |
+| `/ogori` や `/warikan` などのコマンドが出てこない | `pnpm register-commands` を実行する。`/channel` は、サーバー管理の権限がない人には出ない                                                                       |
+| 「このサーバーでは使えません」と出る              | `wrangler.jsonc` の `DISCORD_GUILD_ID` が、そのサーバーのIDか確かめてから、デプロイし直す                                                                      |
+| 「台帳に記録できませんでした」と出る              | Cloudflareのダッシュボードで、Workerのログを見る。GitHub Appがこのリポジトリに入っているか、`GITHUB_APP_CLIENT_ID` と秘密鍵が同じAppのものかを確かめる         |
+| 「台帳のファイル … の書き方が正しくない」と出る   | 返事に出た行番号の行を、GitHubで直す                                                                                                                           |
+| 1日になっても精算の結果が届かない                 | Cloudflareのダッシュボードで、Workerのログ(Cron Triggerの実行)を見る。送り先が未設定なら `/channel` を実行し、失敗していたら「Actions → Settle」で手で実行する |
 
-GitHubの定期実行は、混み合うと遅れることがあります。届かない月は、手で実行してください。
+Cron Triggerは失敗してもやり直さないので、届かない月は、手で実行してください。

@@ -7,6 +7,11 @@
 	"observability": {
 		"enabled": true
 	},
+	// 毎月1日に、前の月の台帳を精算して、/channel で決めたチャンネルに送る(src/scheduled.ts)。
+	// 時刻はUTCで書く。「17 0 1 * *」は、毎月1日の0時17分(UTC)、日本時間の9時17分
+	"triggers": {
+		"crons": ["17 0 1 * *"]
+	},
 	"vars": {
 		// Botを使うDiscordサーバーのID。ほかのサーバーからのコマンドは受け付けない。
 		// pnpm register-commands も、このサーバーにコマンドを登録する
