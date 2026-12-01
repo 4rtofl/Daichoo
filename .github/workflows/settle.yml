@@ -1,12 +1,11 @@
-# 毎月1日に、前の月の台帳(ledger/)を精算して、支払いの一覧をDiscordに送る。
+# 台帳(ledger/)の月を精算して、支払いの一覧をDiscordに送る。手で実行するためのもの。
+# 毎月1日の精算は、WorkerのCron Trigger(wrangler.jsonc の triggers.crons、src/scheduled.ts)が行う。
+# GitHubの定期実行は遅れたり動かなかったりすることが多いので、ここでは定期実行しない。
+# Workerの精算が失敗したときに送り直したり、送らずに内容だけを確かめたりするのに使う。
 # 送り先は、Discordの /channel で設定したチャンネル(ledger/settings.json)。
-# Actionsの画面から手で実行することもできる(月の指定と、送らずに内容だけを確かめる実行ができる)。
 name: Settle
 
 on:
-  schedule:
-    # 毎月1日の9時17分(日本時間)。GitHubは、混み合う毎時0分を避けるよう勧めている
-    - cron: "17 0 1 * *"
   workflow_dispatch:
     inputs:
       month:

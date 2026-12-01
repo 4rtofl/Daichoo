@@ -12,8 +12,7 @@ import {
 } from "../discord/constants.ts";
 import { verifyDiscordRequest } from "../discord/verify.ts";
 import type { Env, WorkerContext } from "../env.ts";
-import { GitHubAppAuth } from "../github/app-auth.ts";
-import { GitHubContents } from "../github/contents.ts";
+import { ledgerRepository } from "../github/ledger-repository.ts";
 import type { Fetch } from "../http.ts";
 import { COMMON_TEXTS } from "../texts.ts";
 import { handleChannel } from "./channel.ts";
@@ -69,28 +68,12 @@ function handleCommand(
 	}
 
 	try {
-		// 台帳には、GitHub Appとしてコミットする。トークンは、GitHubを使うときに初めて発行してもらう
-		const githubApp = new GitHubAppAuth(
-			{
-				clientId: env.GITHUB_APP_CLIENT_ID,
-				privateKey: env.GITHUB_APP_PRIVATE_KEY,
-			},
-			env.GITHUB_REPOSITORY,
-			fetch,
-		);
 		const context: CommandContext = {
 			// サーバーでのスラッシュコマンドであることは、すぐ上で確かめた
 			interaction:
 				interaction as APIChatInputApplicationCommandGuildInteraction,
 			ctx,
-			github: new GitHubContents(
-				{
-					repository: env.GITHUB_REPOSITORY,
-					branch: env.GITHUB_BRANCH,
-					token: () => githubApp.token(),
-				},
-				fetch,
-			),
+			github: ledgerRepository(env, fetch),
 			discord: new DiscordApi(fetch, env.DISCORD_BOT_TOKEN),
 		};
 		switch (interaction.data.name) {

@@ -20,3 +20,11 @@ export interface Env {
 export interface WorkerContext {
 	waitUntil(promise: Promise<unknown>): void;
 }
+
+/** Cron Triggerで呼ばれたときに渡されるもののうち、使うものだけ */
+export interface ScheduledController {
+	/** 予定されていた実行の時刻(ミリ秒)。実際に動いた時刻より少し前のことがある */
+	scheduledTime: number;
+	/** 実行のきっかけになった、wrangler.jsonc の triggers.crons の式 */
+	cron: string;
+}
