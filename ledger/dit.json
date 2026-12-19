@@ -10,7 +10,15 @@
 			"resultAt": "2026-12-25T23:59:00+09:00",
 			"channelId": "1491729494581575723",
 			"messageId": "1583859301850812649",
-			"bets": [],
+			"bets": [
+				{
+					"userId": "1148088717907595324",
+					"userName": ".4rna",
+					"side": "yes",
+					"amount": 100,
+					"betAt": "2026-12-19T23:51:49+09:00"
+				}
+			],
 			"closedAt": null,
 			"remindedAt": null,
 			"result": null,
