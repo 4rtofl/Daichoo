@@ -1,5 +1,6 @@
 import type {
 	APIMessage,
+	RESTPatchAPIChannelMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPostAPIChannelMessageJSONBody,
 	RESTPutAPIApplicationGuildCommandsJSONBody,
@@ -66,6 +67,20 @@ export class DiscordApi {
 			"create message",
 			"POST",
 			`/channels/${channelId}/messages`,
+			{ body },
+		);
+	}
+
+	/** Botが送ったメッセージを書き換える */
+	async editMessage(
+		channelId: string,
+		messageId: string,
+		body: RESTPatchAPIChannelMessageJSONBody,
+	): Promise<APIMessage> {
+		return this.request<APIMessage>(
+			"edit message",
+			"PATCH",
+			`/channels/${channelId}/messages/${messageId}`,
 			{ body },
 		);
 	}

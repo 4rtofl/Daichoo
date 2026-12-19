@@ -5,6 +5,7 @@ import {
 	ChannelType,
 	PermissionFlags,
 } from "../discord/constants.ts";
+import { MAX_QUESTION_LENGTH } from "../dit/state.ts";
 import { MAX_AMOUNT } from "../ledger/entries.ts";
 import { COMMAND_TEXTS } from "../texts.ts";
 
@@ -39,6 +40,25 @@ export const SEISAN = {
 	name: "seisan",
 	month: "month",
 } as const;
+
+export const SETQ = {
+	name: "setq",
+	question: "question",
+	deadline: "deadline",
+	resultAt: "result_at",
+} as const;
+
+export const SETR = {
+	name: "setr",
+	result: "result",
+	question: "question",
+	/** result の選択肢の値。y が Yes、n が No */
+	yes: "y",
+	no: "n",
+} as const;
+
+/** 日時のオプションの長さの上限(「2026-12-20 21:00」は16文字) */
+const MAX_DATETIME_LENGTH = 30;
 
 /** メモの長さの上限 */
 export const MAX_MEMO_LENGTH = 100;
@@ -133,6 +153,59 @@ export const COMMANDS: RESTPutAPIApplicationGuildCommandsJSONBody = [
 				required: false,
 				min_length: 7,
 				max_length: 7,
+			},
+		],
+	},
+	{
+		type: ApplicationCommandType.ChatInput,
+		name: SETQ.name,
+		description: COMMAND_TEXTS.setq.description,
+		options: [
+			{
+				type: ApplicationCommandOptionType.String,
+				name: SETQ.question,
+				description: COMMAND_TEXTS.setq.question,
+				required: true,
+				max_length: MAX_QUESTION_LENGTH,
+			},
+			{
+				type: ApplicationCommandOptionType.String,
+				name: SETQ.deadline,
+				description: COMMAND_TEXTS.setq.deadline,
+				required: true,
+				max_length: MAX_DATETIME_LENGTH,
+			},
+			{
+				type: ApplicationCommandOptionType.String,
+				name: SETQ.resultAt,
+				description: COMMAND_TEXTS.setq.resultAt,
+				required: true,
+				max_length: MAX_DATETIME_LENGTH,
+			},
+		],
+	},
+	{
+		type: ApplicationCommandType.ChatInput,
+		name: SETR.name,
+		description: COMMAND_TEXTS.setr.description,
+		options: [
+			{
+				type: ApplicationCommandOptionType.String,
+				name: SETR.result,
+				description: COMMAND_TEXTS.setr.result,
+				required: true,
+				choices: [
+					{ name: "Yes", value: SETR.yes },
+					{ name: "No", value: SETR.no },
+				],
+			},
+			{
+				type: ApplicationCommandOptionType.String,
+				name: SETR.question,
+				description: COMMAND_TEXTS.setr.question,
+				required: false,
+				// 候補は、自分が出して締め切った議題(src/interactions/setr.ts の handleSetrAutocomplete)
+				autocomplete: true,
 			},
 		],
 	},

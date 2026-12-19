@@ -1,4 +1,5 @@
-import { monthLabel } from "./time.ts";
+import type { DitSide } from "./dit/state.ts";
+import { discordTimestamp, monthLabel } from "./time.ts";
 
 /*
  * Discordに表示する文言。言い回しを変えるときは、ここを直す。
@@ -31,6 +32,19 @@ export const COMMAND_TEXTS = {
 	seisan: {
 		description: "今の時点の精算の結果を、自分だけに表示",
 		month: "見る月(例 2026-10)。省略すると今月",
+	},
+	setq: {
+		description:
+			"Yes か No で答えが出る議題を出し、dit を賭けてもらう(1 dit = 1円)",
+		question: "議題(Yes か No で答えられる問い)",
+		deadline: "賭けの締め切り(日本時間。例 2026-12-20 21:00、12/20 21:00)",
+		resultAt: "結果が出る日時(日本時間。例 2026-12-21 12:00)",
+	},
+	setr: {
+		description:
+			"自分が出した議題の結果の入力(負けた側の dit を、勝った人で賭けた額に比例して分ける)",
+		result: "結果",
+		question: "結果を入れる議題(締め切りを過ぎた自分の議題が1つだけなら省ける)",
 	},
 } as const;
 
@@ -106,6 +120,171 @@ export const SEISAN_TEXTS = {
 	brokenLedger: (path: string, detail: string) =>
 		`台帳のファイル ${path} の書き方が正しくないため、精算できませんでした(${detail})。GitHubでファイルを直してください。`,
 } as const;
+
+/** dit の量の書き方。1200なら「1,200 dit」 */
+export function formatDit(amount: number): string {
+	return `${amount.toLocaleString("ja-JP")} dit`;
+}
+
+/** Discordのメッセージへのリンク */
+export function messageUrl(
+	guildId: string,
+	channelId: string,
+	messageId: string,
+): string {
+	return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
+}
+
+type Side = DitSide;
+
+const SIDE_LABELS: Record<Side, string> = { yes: "Yes", no: "No" };
+
+/** 結果の出た議題の、配当の説明に使う数 */
+export interface PayoutSummary {
+	result: Side;
+	winnerCount: number;
+	loserCount: number;
+	totalLost: number;
+	/** 勝った人ごとの、受け取る dit(円の整数)。やり取りがなければ空 */
+	gains: { userId: string; amount: number }[];
+}
+
+/** 結果の知らせと /setr の返事に並べる、受け取る人の数の上限。超える分は「ほか N人」とまとめる */
+const MAX_LISTED_GAINS = 20;
+
+/** /setq と、議題のメッセージ(Yes と No のボタン付きの埋め込み)、賭けのモーダル、/setr の返事 */
+export const DIT_TEXTS = {
+	side: (side: Side) => SIDE_LABELS[side],
+	// /setq
+	emptyQuestion: "議題の文を入れてください。",
+	invalidDateTime: (name: string) =>
+		`${name}は「2026-12-20 21:00」や「12/20 21:00」の形で、日本時間で入れてください。`,
+	deadlineLabel: "締め切り",
+	resultAtLabel: "結果が出る日時",
+	deadlinePassed: "締め切りの日時が、もう過ぎています。",
+	resultBeforeDeadline:
+		"結果が出る日時は、締め切りと同じか、それより後にしてください。",
+	tooFar: "日時は、今から1年以内にしてください。",
+	noChannel: "このチャンネルでは議題を出せません。",
+	notWritable:
+		"このチャンネルに議題を送れませんでした。このチャンネルで、Botに「チャンネルを見る」「メッセージを送信」「埋め込みリンク」の権限があるか確かめてください。",
+	created: (url: string) => `議題を出しました。${url}`,
+	setqFailed:
+		"議題を保存できませんでした。少し待ってから、もう一度 /setq を実行してください。",
+	/** retryは、直した後にすること(例「もう一度 /setq を実行してください」) */
+	brokenFile: (path: string, detail: string, retry: string) =>
+		`${path} の書き方が正しくないため、処理できませんでした(${detail})。GitHubでファイルを直してから、${retry}。`,
+
+	// 議題のメッセージ
+	openDescription: (authorId: string) =>
+		`<@${authorId}> が出した議題です。Yes か No のボタンを押して、賭ける dit を入れてください。賭け直すと、前の賭けと置き換わります。`,
+	closedDescription: (authorId: string, resultAt: Date) =>
+		`賭けは締め切りました。結果は ${discordTimestamp(resultAt)} に、<@${authorId}> が入れます。`,
+	resolvedDescription: (summary: PayoutSummary) =>
+		`結果は **${SIDE_LABELS[summary.result]}** でした。${payoutSentence(summary)}`,
+	timeValue: (date: Date) =>
+		`${discordTimestamp(date)}(${discordTimestamp(date, "R")})`,
+	sideField: (side: Side, count: number, total: number, won?: boolean) =>
+		`${SIDE_LABELS[side]}${won === undefined ? "" : won ? "(勝ち)" : "(負け)"} ${count}人・${formatDit(total)}`,
+	noBets: "まだいません",
+	betLine: (userId: string, amount: number) =>
+		`<@${userId}> ${formatDit(amount)}`,
+	/** 結果の出た議題の、1人の賭けと増減。changeは「+250 dit」「−500 dit」の形 */
+	resolvedBetLine: (userId: string, amount: number, change: string) =>
+		`<@${userId}> ${formatDit(amount)}(${change})`,
+	gain: (amount: number) => `+${formatDit(amount)}`,
+	loss: (amount: number) => `−${formatDit(amount)}`,
+	moreBets: (count: number) => `ほか ${count}人`,
+	footer:
+		"1 dit = 1円。負けた側が賭けた dit を、勝った人に賭けた額に比例して分け、結果を入れた月の精算に入れます",
+
+	// 賭けのモーダル
+	modalTitle: (side: Side) => `${SIDE_LABELS[side]} に賭ける`,
+	amountLabel: "賭ける dit(1 dit = 1円)",
+	amountDescription: (max: number) =>
+		`1から${max.toLocaleString("ja-JP")}までの整数。0 を入れると、賭けを取り消します`,
+	amountPlaceholder: "100",
+
+	// 賭けの返事
+	invalidAmount: (max: number) =>
+		`賭ける dit は、0から${max.toLocaleString("ja-JP")}までの整数で入れてください(0 は取り消し)。`,
+	placed: (question: string, side: Side, amount: number) =>
+		`「${question}」の ${SIDE_LABELS[side]} に ${formatDit(amount)} 賭けました。`,
+	changed: (
+		question: string,
+		previous: { side: Side; amount: number },
+		side: Side,
+		amount: number,
+	) =>
+		`「${question}」の賭けを、${SIDE_LABELS[previous.side]} ${formatDit(previous.amount)} から ${SIDE_LABELS[side]} ${formatDit(amount)} に変えました。`,
+	cancelled: (question: string, previous: { side: Side; amount: number }) =>
+		`「${question}」の賭け(${SIDE_LABELS[previous.side]} ${formatDit(previous.amount)})を取り消しました。`,
+	unchanged: (question: string) =>
+		`「${question}」の賭けは、変わっていません。`,
+	notBetting: (question: string) => `「${question}」には、まだ賭けていません。`,
+	betClosed: "この議題の賭けは、もう締め切りました。",
+	questionNotFound: "議題が見つかりません。",
+	betFailed:
+		"賭けを記録できませんでした。少し待ってから、もう一度ボタンを押してください。",
+
+	// 結果の時刻の知らせ(議題を出した人へのメンション付き)
+	reminder: (authorId: string, question: string, url: string) =>
+		`<@${authorId}> 議題「${question}」の結果が出る時刻になりました。/setrコマンドで結果を入力してください。\n${url}`,
+
+	// /setr
+	noCandidates:
+		"結果を入れられる議題がありません。結果を入れられるのは、自分が出して、締め切りを過ぎた議題です。",
+	multipleCandidates:
+		"結果を入れられる議題が複数あります。question で議題を選んでください。",
+	notAuthor: "結果を入れられるのは、議題を出した人だけです。",
+	beforeDeadline: "まだ締め切り前なので、結果を入れられません。",
+	alreadyResolved: (result: Side) =>
+		`この議題の結果は、もう ${SIDE_LABELS[result]} と入っています。直すときは、GitHubで ledger/dit.json と台帳を直してください。`,
+	alreadyRecorded: (question: string, result: Side) =>
+		`「${question}」の結果は、もう ${SIDE_LABELS[result]} と記録してあります。`,
+	resolved: (question: string, summary: PayoutSummary, month: string) =>
+		`「${question}」の結果を ${SIDE_LABELS[summary.result]} と記録しました。${payoutSentence(summary)}${gainsSentence(summary, month)}`,
+	announcement: (
+		authorId: string,
+		question: string,
+		summary: PayoutSummary,
+		month: string,
+		url: string,
+	) =>
+		`<@${authorId}> が議題「${question}」の結果を入れました。結果は **${SIDE_LABELS[summary.result]}** です。${payoutSentence(summary)}${gainsSentence(summary, month)}\n${url}`,
+	setrFailed:
+		"結果を記録できませんでした。少し待ってから、もう一度、同じ結果で /setr を実行してください。",
+	payoutBrokenLedger: (path: string, detail: string) =>
+		`結果は記録しましたが、台帳のファイル ${path} の書き方が正しくないため、配当を書けませんでした(${detail})。GitHubでファイルを直してから、もう一度、同じ結果で /setr を実行してください。`,
+} as const;
+
+/** 受け取る人と額。例「受け取るのは <@A> 300 dit、<@B> 100 dit で、2026年12月の精算に入ります。」 */
+function gainsSentence(summary: PayoutSummary, month: string): string {
+	if (summary.gains.length === 0) {
+		return "";
+	}
+	const listed = summary.gains
+		.slice(0, MAX_LISTED_GAINS)
+		.map((g) => `<@${g.userId}> ${formatDit(g.amount)}`);
+	const rest = summary.gains.length - listed.length;
+	return `受け取るのは ${listed.join("、")}${rest > 0 ? ` ほか ${rest}人` : ""} で、${monthLabel(month)}の精算に入ります。`;
+}
+
+/** 配当の説明。例「No に賭けた 400 dit を、Yes に賭けた2人で、賭けた額に比例して分けました。」 */
+function payoutSentence(summary: PayoutSummary): string {
+	const winner = SIDE_LABELS[summary.result];
+	const loser = SIDE_LABELS[summary.result === "yes" ? "no" : "yes"];
+	if (summary.winnerCount === 0 && summary.loserCount === 0) {
+		return "賭けた人がいないので、dit のやり取りはありません。";
+	}
+	if (summary.winnerCount === 0) {
+		return `${winner} に賭けた人がいないので、dit のやり取りはありません。`;
+	}
+	if (summary.loserCount === 0) {
+		return `${loser} に賭けた人がいないので、dit のやり取りはありません。`;
+	}
+	return `${loser} に賭けた ${formatDit(summary.totalLost)} を、${winner} に賭けた${summary.winnerCount}人で、賭けた額に比例して分けました。`;
+}
 
 /** どのコマンドにも共通の返事 */
 export const COMMON_TEXTS = {

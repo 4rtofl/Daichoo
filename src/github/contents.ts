@@ -140,10 +140,11 @@ export class GitHubContents {
 	 * ファイルを読み、updateで作った中身に書き換える。updateには、今の中身(ファイルがなければnull)を渡す。
 	 * updateがnullを返したら、書き換えずにfalseを返す。
 	 * 別の書き換えとぶつかったら、読み直してやり直す。
+	 * コミットメッセージを、updateで読んだ中身から決めるときは、messageに関数を渡す(updateの後に呼ぶ)。
 	 */
 	async updateFile(
 		path: string,
-		message: string,
+		message: string | (() => string),
 		update: (current: string | null) => string | null,
 	): Promise<boolean> {
 		for (let attempt = 1; ; attempt++) {
@@ -153,7 +154,12 @@ export class GitHubContents {
 				return false;
 			}
 			try {
-				await this.putFile(path, next, message, current?.sha);
+				await this.putFile(
+					path,
+					next,
+					typeof message === "function" ? message() : message,
+					current?.sha,
+				);
 				return true;
 			} catch (error) {
 				if (

@@ -1,10 +1,13 @@
 import type {
 	ApplicationCommandOptionType as DiscordApplicationCommandOptionType,
 	ApplicationCommandType as DiscordApplicationCommandType,
+	ButtonStyle as DiscordButtonStyle,
 	ChannelType as DiscordChannelType,
+	ComponentType as DiscordComponentType,
 	InteractionResponseType as DiscordInteractionResponseType,
 	InteractionType as DiscordInteractionType,
 	MessageFlags as DiscordMessageFlags,
+	TextInputStyle as DiscordTextInputStyle,
 } from "discord-api-types/v10";
 
 /*
@@ -17,6 +20,10 @@ import type {
 export const InteractionType = {
 	Ping: 1 as DiscordInteractionType.Ping,
 	ApplicationCommand: 2 as DiscordInteractionType.ApplicationCommand,
+	MessageComponent: 3 as DiscordInteractionType.MessageComponent,
+	ApplicationCommandAutocomplete:
+		4 as DiscordInteractionType.ApplicationCommandAutocomplete,
+	ModalSubmit: 5 as DiscordInteractionType.ModalSubmit,
 } as const;
 
 export const InteractionResponseType = {
@@ -25,6 +32,9 @@ export const InteractionResponseType = {
 		4 as DiscordInteractionResponseType.ChannelMessageWithSource,
 	DeferredChannelMessageWithSource:
 		5 as DiscordInteractionResponseType.DeferredChannelMessageWithSource,
+	ApplicationCommandAutocompleteResult:
+		8 as DiscordInteractionResponseType.ApplicationCommandAutocompleteResult,
+	Modal: 9 as DiscordInteractionResponseType.Modal,
 } as const;
 
 export const ApplicationCommandType = {
@@ -41,6 +51,23 @@ export const ApplicationCommandOptionType = {
 export const ChannelType = {
 	GuildText: 0 as DiscordChannelType.GuildText,
 	GuildAnnouncement: 5 as DiscordChannelType.GuildAnnouncement,
+} as const;
+
+export const ComponentType = {
+	ActionRow: 1 as DiscordComponentType.ActionRow,
+	Button: 2 as DiscordComponentType.Button,
+	TextInput: 4 as DiscordComponentType.TextInput,
+	TextDisplay: 10 as DiscordComponentType.TextDisplay,
+	Label: 18 as DiscordComponentType.Label,
+} as const;
+
+export const ButtonStyle = {
+	Success: 3 as DiscordButtonStyle.Success,
+	Danger: 4 as DiscordButtonStyle.Danger,
+} as const;
+
+export const TextInputStyle = {
+	Short: 1 as DiscordTextInputStyle.Short,
 } as const;
 
 export const MessageFlags = {
