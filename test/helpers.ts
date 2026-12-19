@@ -98,32 +98,93 @@ export function createContext() {
 	return { ctx, finish: () => Promise.all(pending) };
 }
 
-/** サーバーでのスラッシュコマンドのInteraction */
-export function commandInteraction(
-	name: string,
-	options: APIApplicationCommandInteractionDataBasicOption[],
-	overrides: {
-		id?: string;
-		guildId?: string;
-		user?: { id: string; username: string };
-		resolved?: APIInteractionDataResolved;
-	} = {},
-) {
+/** Interactionを送ったチャンネル */
+export const SOURCE_CHANNEL_ID = "900000000000000009";
+
+interface InteractionOverrides {
+	id?: string;
+	guildId?: string;
+	user?: { id: string; username: string };
+}
+
+/** どの種類のInteractionにも共通の部分 */
+function baseInteraction(type: number, overrides: InteractionOverrides) {
 	const user = overrides.user ?? PAYER;
 	return {
-		type: 2,
+		type,
 		id: overrides.id ?? snowflakeAt("2026-11-13T13:38:58Z"),
 		application_id: APPLICATION_ID,
 		token: "interaction-token",
 		version: 1,
 		guild_id: overrides.guildId ?? GUILD_ID,
-		channel_id: "900000000000000009",
+		channel_id: SOURCE_CHANNEL_ID,
 		member: {
 			user: { ...user, discriminator: "0", global_name: null, avatar: null },
 			nick: null,
 			roles: [],
 			permissions: "0",
 		},
+	};
+}
+
+/** メッセージのボタンを押したInteraction。messageは、ボタンが付いたメッセージ */
+export function buttonInteraction(
+	customId: string,
+	message: { id: string; channelId: string; title?: string },
+	overrides: InteractionOverrides = {},
+) {
+	return {
+		...baseInteraction(3, overrides),
+		message: {
+			id: message.id,
+			channel_id: message.channelId,
+			embeds: message.title === undefined ? [] : [{ title: message.title }],
+		},
+		data: { custom_id: customId, component_type: 2 },
+	};
+}
+
+/** モーダルの送信のInteraction。valuesは、入力欄のcustom_idと値(Labelに入れた形で送る) */
+export function modalSubmitInteraction(
+	customId: string,
+	values: Record<string, string>,
+	overrides: InteractionOverrides = {},
+) {
+	return {
+		...baseInteraction(5, overrides),
+		data: {
+			custom_id: customId,
+			components: Object.entries(values).map(([id, value], index) => ({
+				type: 18,
+				id: index * 2 + 1,
+				component: { type: 4, id: index * 2 + 2, custom_id: id, value },
+			})),
+		},
+	};
+}
+
+/** コマンドのオートコンプリートのInteraction */
+export function autocompleteInteraction(
+	name: string,
+	options: { type: number; name: string; value: string; focused?: boolean }[],
+	overrides: InteractionOverrides = {},
+) {
+	return {
+		...baseInteraction(4, overrides),
+		data: { id: "900000000000000010", type: 1, name, options },
+	};
+}
+
+/** サーバーでのスラッシュコマンドのInteraction */
+export function commandInteraction(
+	name: string,
+	options: APIApplicationCommandInteractionDataBasicOption[],
+	overrides: InteractionOverrides & {
+		resolved?: APIInteractionDataResolved;
+	} = {},
+) {
+	return {
+		...baseInteraction(2, overrides),
 		data: {
 			id: "900000000000000010",
 			type: 1,
@@ -280,6 +341,12 @@ export class FakeDiscord {
 	readonly messages: { channelId: string; body: Record<string, unknown> }[] =
 		[];
 	readonly deleted: string[] = [];
+	/** Botが送ったメッセージの書き換え */
+	readonly messageEdits: {
+		channelId: string;
+		messageId: string;
+		body: Record<string, unknown>;
+	}[] = [];
 	/** チャンネルにメッセージを送ろうとしたときに返すステータス(403なら権限がない) */
 	createStatus = 200;
 	/** trueなら、送ったメッセージから埋め込みを外す(埋め込みリンクの権限がないとき) */
@@ -316,6 +383,20 @@ export class FakeDiscord {
 				id: `80000000000000000${this.nextId++}`,
 				channel_id: messageMatch[1],
 				embeds: this.stripEmbeds ? [] : (body.embeds ?? []),
+			});
+		}
+		const editMatch = /^\/channels\/(\d+)\/messages\/(\d+)$/.exec(path);
+		if (request.method === "PATCH" && editMatch?.[1] && editMatch[2]) {
+			const body = request.body as Record<string, unknown>;
+			this.messageEdits.push({
+				channelId: editMatch[1],
+				messageId: editMatch[2],
+				body,
+			});
+			return Response.json({
+				id: editMatch[2],
+				channel_id: editMatch[1],
+				embeds: body.embeds ?? [],
 			});
 		}
 		const deleteMatch = /^\/channels\/\d+\/messages\/(\d+)$/.exec(path);

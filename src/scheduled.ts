@@ -1,15 +1,36 @@
+import { DiscordApi } from "./discord/api.ts";
+import { type DitTickResult, runDitTick } from "./dit/tick.ts";
 import type { Env, ScheduledController } from "./env.ts";
 import { ledgerRepository } from "./github/ledger-repository.ts";
 import type { Fetch } from "./http.ts";
 import { type SettleResult, settle } from "./ledger/settle.ts";
 
 /**
- * Cron Trigger(wrangler.jsonc の triggers.crons)で、毎月1日に前の月を精算する。
- * 台帳はGitHubから読む。読む前にブランチの最新のコミットを調べ、その版を読むので、
- * 埋め込みのタイトルのリンクは、精算に使った版の台帳を指す。
+ * 毎分の見回り(dit の締め切りと、結果の時刻の知らせ)の Cron の式。wrangler.jsonc の triggers.crons と同じにする。
+ * ほかの式(毎月1日の「17 0 1 * *」)は、精算として動かす
+ */
+export const DIT_TICK_CRON = "* * * * *";
+
+/**
+ * Cron Trigger(wrangler.jsonc の triggers.crons)で呼ばれる。式で、何をするかを決める。
  * 失敗したら例外を投げる(Cloudflareのダッシュボードで、その実行が失敗として残る)。
  */
 export async function handleScheduled(
+	controller: ScheduledController,
+	env: Env,
+	fetch: Fetch,
+): Promise<SettleResult | DitTickResult> {
+	return controller.cron === DIT_TICK_CRON
+		? handleDitTick(controller, env, fetch)
+		: handleMonthlySettlement(controller, env, fetch);
+}
+
+/**
+ * 毎月1日に、前の月を精算する。
+ * 台帳はGitHubから読む。読む前にブランチの最新のコミットを調べ、その版を読むので、
+ * 埋め込みのタイトルのリンクは、精算に使った版の台帳を指す。
+ */
+export async function handleMonthlySettlement(
 	controller: ScheduledController,
 	env: Env,
 	fetch: Fetch,
@@ -31,6 +52,26 @@ export async function handleScheduled(
 		});
 	} catch (error) {
 		console.error(`Settlement failed (cron "${controller.cron}"):`, error);
+		throw error;
+	}
+}
+
+/** 毎分、dit の議題を見回り、締め切りと、結果の時刻の知らせを送る(src/dit/tick.ts) */
+export async function handleDitTick(
+	controller: ScheduledController,
+	env: Env,
+	fetch: Fetch,
+): Promise<DitTickResult> {
+	try {
+		return await runDitTick({
+			github: ledgerRepository(env, fetch),
+			discord: new DiscordApi(fetch, env.DISCORD_BOT_TOKEN),
+			guildId: env.DISCORD_GUILD_ID,
+			// 予定の時刻(分の頭)で比べる。締め切りが21時0分なら、21時0分の見回りで締め切る
+			now: new Date(controller.scheduledTime),
+		});
+	} catch (error) {
+		console.error(`dit tick failed (cron "${controller.cron}"):`, error);
 		throw error;
 	}
 }

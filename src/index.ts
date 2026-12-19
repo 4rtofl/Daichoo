@@ -6,7 +6,7 @@ import { handleScheduled } from "./scheduled.ts";
 /**
  * Workerのエントリポイント。DiscordのDeveloper Portalの「Interactions Endpoint URL」に、
  * このWorkerの /interactions のURLを設定する。
- * 毎月1日には、Cron Trigger(wrangler.jsonc の triggers.crons)で、前の月を精算する。
+ * Cron Trigger(wrangler.jsonc の triggers.crons)で、毎月1日に前の月を精算し、毎分 dit の議題を見回る。
  */
 export default {
 	async fetch(

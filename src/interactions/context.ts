@@ -11,12 +11,24 @@ import type { WorkerContext } from "../env.ts";
 import type { GitHubContents } from "../github/contents.ts";
 import { MAX_MEMO_LENGTH } from "./commands.ts";
 
-/** コマンドの処理に渡すもの */
-export interface CommandContext {
-	interaction: APIChatInputApplicationCommandGuildInteraction;
+/** Interactionの処理に渡すもの */
+export interface InteractionContext<T> {
+	interaction: T;
 	ctx: WorkerContext;
 	github: GitHubContents;
 	discord: DiscordApi;
+}
+
+/** コマンドの処理に渡すもの */
+export type CommandContext =
+	InteractionContext<APIChatInputApplicationCommandGuildInteraction>;
+
+/** 保留の返事を返してから、あとで書き換えられるInteraction(コマンドと、モーダルの送信) */
+interface DeferrableInteraction {
+	id: string;
+	application_id: string;
+	token: string;
+	data: { name: string } | { custom_id: string };
 }
 
 /** 実行した本人にだけ見える返事 */
@@ -62,7 +74,7 @@ export function displayName(
  * 保留にした返事を書き換える。workが失敗したら、failureの文にする。
  */
 export function respondLater(
-	context: CommandContext,
+	context: InteractionContext<DeferrableInteraction>,
 	options: { ephemeral: boolean },
 	work: () => Promise<string | { embeds: APIEmbed[] }>,
 	failure: string,
@@ -73,10 +85,11 @@ export function respondLater(
 		try {
 			reply = await work();
 		} catch (error) {
-			console.error(
-				`/${interaction.data.name} failed (interaction ${interaction.id}):`,
-				error,
-			);
+			const label =
+				"name" in interaction.data
+					? `/${interaction.data.name}`
+					: interaction.data.custom_id;
+			console.error(`${label} failed (interaction ${interaction.id}):`, error);
 			reply = failure;
 		}
 		try {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	discordTimestamp,
 	formatJst,
 	isMonth,
 	monthLabel,
 	monthOf,
+	parseJstDateTime,
 	previousMonth,
 	snowflakeToDate,
 } from "../src/time.ts";
@@ -57,5 +59,47 @@ describe("ほかの日時の書き方", () => {
 		expect(isMonth("2026-10")).toBe(true);
 		expect(isMonth("2026-1")).toBe(false);
 		expect(isMonth("2026-00")).toBe(false);
+	});
+});
+
+describe("parseJstDateTime", () => {
+	// 日本時間の2026年12月19日12時
+	const now = new Date("2026-12-19T03:00:00Z");
+	const iso = (text: string) => parseJstDateTime(text, now)?.toISOString();
+
+	it("日本時間の日時として読む", () => {
+		expect(iso("2026-12-20 21:00")).toBe("2026-12-20T12:00:00.000Z");
+		expect(iso("2026/12/20 21:00")).toBe("2026-12-20T12:00:00.000Z");
+		expect(iso("2026-12-20T21:00")).toBe("2026-12-20T12:00:00.000Z");
+		expect(iso("2026-1-5 9:05")).toBe("2026-01-05T00:05:00.000Z");
+	});
+
+	it("全角の数字や記号でも読む", () => {
+		expect(iso("１２／２０　２１：００")).toBe("2026-12-20T12:00:00.000Z");
+	});
+
+	it("年を省くと、今より後になる最初の年にする", () => {
+		expect(iso("12/20 21:00")).toBe("2026-12-20T12:00:00.000Z");
+		// 12月に1月の日付を入れたら、次の年
+		expect(iso("1/5 12:00")).toBe("2027-01-05T03:00:00.000Z");
+		// 今日でも、今より前の時刻なら、次の年
+		expect(iso("12/19 11:00")).toBe("2027-12-19T02:00:00.000Z");
+	});
+
+	it("形が違うものや、ない日時は読まない", () => {
+		expect(iso("2026-12-20")).toBeUndefined();
+		expect(iso("21:00")).toBeUndefined();
+		expect(iso("2026-02-30 12:00")).toBeUndefined();
+		expect(iso("2026-12-20 24:00")).toBeUndefined();
+		expect(iso("2026-13-01 12:00")).toBeUndefined();
+		expect(iso("あした")).toBeUndefined();
+	});
+});
+
+describe("discordTimestamp", () => {
+	it("見る人の時間帯で表示される書式にする", () => {
+		const date = new Date("2026-12-20T12:00:00Z");
+		expect(discordTimestamp(date)).toBe("<t:1797768000:f>");
+		expect(discordTimestamp(date, "R")).toBe("<t:1797768000:R>");
 	});
 });

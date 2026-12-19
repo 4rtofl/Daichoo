@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { SettleResult } from "../src/ledger/settle.ts";
 import { handleScheduled } from "../src/scheduled.ts";
 import {
 	CHANNEL_ID,
@@ -28,7 +29,7 @@ function run(scheduledTime = "2026-12-01T00:17:00Z") {
 		{ scheduledTime: Date.parse(scheduledTime), cron: "17 0 1 * *" },
 		testEnv("00"),
 		fetch,
-	);
+	) as Promise<SettleResult>;
 	return { result, requests };
 }
 

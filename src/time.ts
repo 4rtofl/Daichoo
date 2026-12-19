@@ -47,6 +47,54 @@ export function formatJst(date: Date): string {
 	return jst.toISOString().replace(/\.\d{3}Z$/, "+09:00");
 }
 
+/**
+ * 人が入れた日本時間の日時を読む。読めなければnullを返す。
+ * 「2026-12-20 21:00」「2026/12/20 21:00」「12/20 21:00」の形を受け付ける。全角の数字や記号でもよい。
+ * 年を省くと、now(日本時間)の年にし、それがnowより前なら次の年にする(12月に「1/5 12:00」と入れたら翌年の1月5日)。
+ * 2月30日のような、ない日付は読めないものとする。
+ */
+export function parseJstDateTime(text: string, now: Date): Date | null {
+	const match =
+		/^(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?:\s+|T)(\d{1,2}):(\d{2})$/.exec(
+			text.normalize("NFKC").trim(),
+		);
+	if (!match) {
+		return null;
+	}
+	const [, year, month, day, hour, minute] = match.map(Number);
+	if (
+		month === undefined ||
+		day === undefined ||
+		hour === undefined ||
+		minute === undefined ||
+		hour > 23 ||
+		minute > 59
+	) {
+		return null;
+	}
+	const build = (y: number): Date | null => {
+		const jst = new Date(Date.UTC(y, month - 1, day, hour, minute));
+		// Date.UTC は、2月30日を3月2日のように繰り上げるので、繰り上がったら読めないものとする
+		if (jst.getUTCMonth() !== month - 1 || jst.getUTCDate() !== day) {
+			return null;
+		}
+		return new Date(jst.getTime() - JST_OFFSET_MS);
+	};
+	if (match[1] !== undefined && year !== undefined) {
+		return build(year);
+	}
+	const thisYear = new Date(now.getTime() + JST_OFFSET_MS).getUTCFullYear();
+	const candidate = build(thisYear);
+	return candidate !== null && candidate >= now
+		? candidate
+		: build(thisYear + 1);
+}
+
+/** Discordの書式で、見る人の時間帯で表示される日時(例 <t:1766232000:f>)。styleは f(日時)、R(何分後など) */
+export function discordTimestamp(date: Date, style: "f" | "R" = "f"): string {
+	return `<t:${Math.floor(date.getTime() / 1000)}:${style}>`;
+}
+
 function parseMonth(month: string): { year: number; monthNumber: number } {
 	const match = MONTH_PATTERN.exec(month);
 	if (!match) {
