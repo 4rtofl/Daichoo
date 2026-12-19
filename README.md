@@ -203,27 +203,27 @@ dit の配当の行は、`/ogori` と同じ形です。負けた人から勝っ�
 
 ## 構成
 
-| 部分                                  | 動くところ                                     | 役割                                                                                |
-| ------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Bot(`src/`)                           | Cloudflare Workers                             | DiscordのInteractions(スラッシュコマンド)を受け、GitHub Appとして台帳にコミットする |
-| 毎月の精算(`src/scheduled.ts`)        | Cloudflare WorkersのCron Trigger               | 毎月1日に、GitHubから前の月の台帳を読んで支払いの一覧を作り、チャンネルに送る       |
-| dit の見回り(`src/dit/tick.ts`)       | Cloudflare WorkersのCron Trigger(毎分)         | 締め切った議題のボタンを押せなくし、結果の時刻になった議題を出した人に知らせる      |
-| 手で実行する精算(`scripts/settle.ts`) | GitHub Actions(`.github/workflows/settle.yml`) | 手元の台帳で精算する。送り直すときや、送らずに内容を確かめるときに使う              |
-| 台帳(`ledger/`)                       | このリポジトリのmainブランチ                   | 記録と設定。Botと人が書き込み、精算が読む                                           |
+| 部分                                  | 動くところ                                     | 役割                                                                                                                                      |
+| ------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Bot(`src/`)                           | Cloudflare Workers                             | DiscordのInteractions(スラッシュコマンド)を受け、GitHub Appとして台帳にコミットする                                                       |
+| 毎月の精算(`src/scheduled.ts`)        | Cloudflare WorkersのCron Trigger               | 毎月1日に、GitHubから前の月の台帳を読んで支払いの一覧を作り、チャンネルに送る                                                             |
+| 毎分の見回り(`src/scheduled.ts`)      | Cloudflare WorkersのCron Trigger(毎分)         | 締め切った dit の議題のボタンを押せなくし、結果の時刻になった議題を出した人に知らせる。デプロイしてから30分のあいだは、コマンドも登録する |
+| 手で実行する精算(`scripts/settle.ts`) | GitHub Actions(`.github/workflows/settle.yml`) | 手元の台帳で精算する。送り直すときや、送らずに内容を確かめるときに使う                                                                    |
+| 台帳(`ledger/`)                       | このリポジトリのmainブランチ                   | 記録と設定。Botと人が書き込み、精算が読む                                                                                                 |
 
-| ファイル                          | 役割                                                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/index.ts`                    | Workerのエントリポイント(`/interactions` だけを受け付ける。Cron Triggerで `src/scheduled.ts` を呼ぶ)                                                         |
-| `src/scheduled.ts`                | Cron Triggerの式で振り分ける。毎月1日の精算は、ブランチの最新のコミットの台帳を読み、`src/ledger/settle.ts` で精算して送る。毎分の見回りは `src/dit/tick.ts` |
-| `src/interactions/`               | 署名を確かめた後の振り分けと、`/ogori`・`/warikan`・`/channel`・`/seisan`・`/setq`・`/setr`、議題のボタンとモーダルの処理、登録するコマンドの一覧            |
-| `src/dit/`                        | dit の議題と賭けの読み書き(`ledger/dit.json`)、配当の計算、議題のメッセージ、毎分の見回り                                                                    |
-| `src/ledger/`                     | 台帳のTSVと設定の読み書き、精算の計算(端数の足し合わせと偶数丸め)、精算の結果のメッセージ、精算して送る処理                                                  |
-| `src/github/contents.ts`          | GitHubのContents APIでのファイルの読み書き(書き込みが競合したら読み直してやり直す)                                                                           |
-| `src/github/app-auth.ts`          | GitHub Appの秘密鍵から、台帳のリポジトリを読み書きするトークンを発行してもらう                                                                               |
-| `src/github/ledger-repository.ts` | Workerの設定から、台帳のリポジトリを読み書きするものを作る                                                                                                   |
-| `src/discord/`                    | DiscordのAPIの呼び出しと、署名の確認                                                                                                                         |
-| `src/texts.ts`                    | Discordに表示する文言                                                                                                                                        |
-| `scripts/register-commands.ts`    | スラッシュコマンドの登録                                                                                                                                     |
+| ファイル                          | 役割                                                                                                                                                                                               |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`                    | Workerのエントリポイント(`/interactions` だけを受け付ける。Cron Triggerで `src/scheduled.ts` を呼ぶ)                                                                                               |
+| `src/scheduled.ts`                | Cron Triggerの式で振り分ける。毎月1日の精算は、ブランチの最新のコミットの台帳を読み、`src/ledger/settle.ts` で精算して送る。毎分の見回りは、`src/dit/tick.ts` と、デプロイした直後のコマンドの登録 |
+| `src/interactions/`               | 署名を確かめた後の振り分けと、`/ogori`・`/warikan`・`/channel`・`/seisan`・`/setq`・`/setr`、議題のボタンとモーダルの処理、登録するコマンドの一覧と登録(`register.ts`)                             |
+| `src/dit/`                        | dit の議題と賭けの読み書き(`ledger/dit.json`)、配当の計算、議題のメッセージ、毎分の見回り                                                                                                          |
+| `src/ledger/`                     | 台帳のTSVと設定の読み書き、精算の計算(端数の足し合わせと偶数丸め)、精算の結果のメッセージ、精算して送る処理                                                                                        |
+| `src/github/contents.ts`          | GitHubのContents APIでのファイルの読み書き(書き込みが競合したら読み直してやり直す)                                                                                                                 |
+| `src/github/app-auth.ts`          | GitHub Appの秘密鍵から、台帳のリポジトリを読み書きするトークンを発行してもらう                                                                                                                     |
+| `src/github/ledger-repository.ts` | Workerの設定から、台帳のリポジトリを読み書きするものを作る                                                                                                                                         |
+| `src/discord/`                    | DiscordのAPIの呼び出しと、署名の確認                                                                                                                                                               |
+| `src/texts.ts`                    | Discordに表示する文言                                                                                                                                                                              |
+| `scripts/register-commands.ts`    | スラッシュコマンドを手で登録する(ふだんは、Workerがデプロイした直後に登録する)                                                                                                                     |
 
 毎月の精算(Worker)と手で実行する精算(スクリプト)は、同じ `src/ledger/settle.ts` を使います。違うのは台帳の読み方だけで、Workerは GitHub App でGitHubから、スクリプトは手元のファイルから読みます。
 
@@ -284,7 +284,7 @@ Botは、GitHub Appとして台帳にコミットします。コミットは、�
 
 - アカウントに workers.dev のサブドメインがまだないと、6で「Would you like to register a workers.dev subdomain now?」と聞かれる。yes と答えて、サブドメインの名前を決める
 - 初めてのデプロイでは、シークレットを `--secrets-file` で一緒に渡す。Workerがまだないうちは、`wrangler secret put` で入れられないため
-- `.env` の値は、すべてWorkerのシークレットになる。`DISCORD_APPLICATION_ID` はWorkerでは使わないが、入っていても動きは変わらない
+- `.env` の値は、すべてWorkerのシークレットになる。`DISCORD_APPLICATION_ID` は、Workerがコマンドを登録するのに使う
 - 秘密鍵は複数行なので、`.env` では全体をダブルクォートで囲む(書き方は `.env.example` にある)
 - 2回目からは `pnpm exec wrangler deploy` だけでよい。シークレットは消えずに残る
 - あとから秘密鍵を入れ替えるときは、`pnpm exec wrangler secret put GITHUB_APP_PRIVATE_KEY < 秘密鍵のファイル` を実行する
@@ -292,14 +292,17 @@ Botは、GitHub Appとして台帳にコミットします。コミットは、�
 - Workerのログは、`pnpm exec wrangler tail` で見られる
 - デプロイすると、`wrangler.jsonc` の `triggers.crons` で、毎月1日の精算と、毎分の dit の見回りの定期実行も設定される。Cloudflareのダッシュボードの、Workerの「Settings → Trigger Events」で確かめられる
 - 毎分の見回りは、1回ごとにGitHubから `ledger/dit.json` を1回読む。締め切りや結果の時刻になった議題があるときだけ、書き込みとDiscordへの送信をする
+- デプロイしてから30分のあいだは、毎分の見回りで、コマンドも登録する(次の「4. コマンドを登録する」)
 
 ### 4. コマンドを登録する
 
-```sh
-pnpm register-commands
-```
+デプロイすると、Workerが自分で、`wrangler.jsonc` の `DISCORD_GUILD_ID` のサーバーに、`/ogori`・`/warikan`・`/channel`・`/seisan`・`/setq`・`/setr` を登録します。手で実行することはありません。
 
-`wrangler.jsonc` の `DISCORD_GUILD_ID` のサーバーに、`/ogori`・`/warikan`・`/channel`・`/seisan`・`/setq`・`/setr` を登録します。コマンドの名前やオプションを変えたときも、もう一度実行します。
+- Workerの版を作ってから30分のあいだ、毎分の見回り(Cron Trigger)のたびに、`src/interactions/commands.ts` の一覧で、サーバーのコマンドを丸ごと置き換える。何度登録しても同じになる
+- 版を作った時刻は、`wrangler.jsonc` の `version_metadata` で読む。シークレットを入れ替えたときも新しい版になるので、もう一度登録する
+- 初めてのデプロイでは、Cron Triggerが動き出すまで数分から15分ほどかかるので、コマンドが出るまで待つ
+- 登録できたかは、Workerのログの `Registered commands for version …` で確かめられる。失敗すると `Registering commands failed` が残り、次の分にもう一度登録する
+- デプロイせずに登録し直すときや、30分のあいだに登録できなかったときは、`.env` に `DISCORD_APPLICATION_ID` と `DISCORD_BOT_TOKEN` を入れて、`pnpm register-commands` を実行する
 
 ### 5. GitHub Actionsにシークレットを入れる
 
@@ -331,7 +334,7 @@ pnpm typecheck   # 型チェック
 pnpm settle --dry-run --month 2026-10   # 手元の台帳で精算を試す(送らない)
 ```
 
-Workerの毎月の精算を手元で動かすときは、`pnpm exec wrangler dev --test-scheduled` で起動し、別の端末で `curl "http://localhost:8787/__scheduled?cron=17+0+1+*+*"` を実行します。dit の見回りは `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"` です。`.env` の値で、GitHubの台帳を読み書きし、実際にチャンネルに送るので気をつけてください。
+Workerの毎月の精算を手元で動かすときは、`pnpm exec wrangler dev --test-scheduled` で起動し、別の端末で `curl "http://localhost:8787/__scheduled?cron=17+0+1+*+*"` を実行します。dit の見回りは `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"` です。`.env` の値で、GitHubの台帳を読み書きし、実際にチャンネルに送るので気をつけてください。手元では、起動した時刻が版を作った時刻になるので、起動してから30分のあいだに毎分の見回りを動かすと、手元のコマンドの一覧を本物のサーバーに登録します。
 
 - WorkerのコードもWeb標準のAPIだけを使うので、テストはNode.jsで動かす。GitHubとDiscordのAPIは、`test/helpers.ts` の偽物に差し替える
 - 精算のスクリプトはビルドせずに動かす。そのため、`src/` のコードでは、import のパスに `.ts` を付ける
@@ -340,16 +343,16 @@ Workerの毎月の精算を手元で動かすときは、`pnpm exec wrangler dev
 
 ## 困ったとき
 
-| 症状                                              | 直し方                                                                                                                                                                   |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Botがオフラインに見える                           | DiscordのInteractionsだけで動くBotなので、いつもオフラインに見える。コマンドは使える                                                                                     |
-| `/ogori` や `/warikan` などのコマンドが出てこない | `pnpm register-commands` を実行する。`/channel` は、サーバー管理の権限がない人には出ない                                                                                 |
-| 「このサーバーでは使えません」と出る              | `wrangler.jsonc` の `DISCORD_GUILD_ID` が、そのサーバーのIDか確かめてから、デプロイし直す                                                                                |
-| 「台帳に記録できませんでした」と出る              | Cloudflareのダッシュボードで、Workerのログを見る。GitHub Appがこのリポジトリに入っているか、`GITHUB_APP_CLIENT_ID` と秘密鍵が同じAppのものかを確かめる                   |
-| 「台帳のファイル … の書き方が正しくない」と出る   | 返事に出た行番号の行を、GitHubで直す                                                                                                                                     |
-| 1日になっても精算の結果が届かない                 | Cloudflareのダッシュボードで、Workerのログ(Cron Triggerの実行)を見る。送り先が未設定なら `/channel` を実行し、失敗していたら「Actions → Settle」で手で実行する           |
-| 締め切りを過ぎても、議題のボタンが押せる          | 押しても、締め切りを過ぎた賭けは記録されない。Workerのログで、毎分の見回り(Cron Trigger)が失敗していないかを見る。`ledger/dit.json` の書き方が正しくないと、毎分失敗する |
-| 結果の時刻になっても、知らせが届かない            | 議題のチャンネルで、Botに「メッセージを送信」の権限があるか確かめる。送れないときは、知らせをあきらめる(ログに残る)。`/setr` は、知らせがなくても使える                  |
-| `/setr` の `question` に候補が出ない              | 候補に出るのは、自分が出して、締め切りを過ぎ、結果がまだの議題だけ。候補を選ばずに、議題の文の一部を入れてもよい                                                         |
+| 症状                                              | 直し方                                                                                                                                                                                    |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Botがオフラインに見える                           | DiscordのInteractionsだけで動くBotなので、いつもオフラインに見える。コマンドは使える                                                                                                      |
+| `/ogori` や `/warikan` などのコマンドが出てこない | デプロイしてから15分ほど待つ。出なければ、Workerのログで `Registering commands failed` を探すか、`pnpm register-commands` を実行する。`/channel` は、サーバー管理の権限がない人には出ない |
+| 「このサーバーでは使えません」と出る              | `wrangler.jsonc` の `DISCORD_GUILD_ID` が、そのサーバーのIDか確かめてから、デプロイし直す                                                                                                 |
+| 「台帳に記録できませんでした」と出る              | Cloudflareのダッシュボードで、Workerのログを見る。GitHub Appがこのリポジトリに入っているか、`GITHUB_APP_CLIENT_ID` と秘密鍵が同じAppのものかを確かめる                                    |
+| 「台帳のファイル … の書き方が正しくない」と出る   | 返事に出た行番号の行を、GitHubで直す                                                                                                                                                      |
+| 1日になっても精算の結果が届かない                 | Cloudflareのダッシュボードで、Workerのログ(Cron Triggerの実行)を見る。送り先が未設定なら `/channel` を実行し、失敗していたら「Actions → Settle」で手で実行する                            |
+| 締め切りを過ぎても、議題のボタンが押せる          | 押しても、締め切りを過ぎた賭けは記録されない。Workerのログで、毎分の見回り(Cron Trigger)が失敗していないかを見る。`ledger/dit.json` の書き方が正しくないと、毎分失敗する                  |
+| 結果の時刻になっても、知らせが届かない            | 議題のチャンネルで、Botに「メッセージを送信」の権限があるか確かめる。送れないときは、知らせをあきらめる(ログに残る)。`/setr` は、知らせがなくても使える                                   |
+| `/setr` の `question` に候補が出ない              | 候補に出るのは、自分が出して、締め切りを過ぎ、結果がまだの議題だけ。候補を選ばずに、議題の文の一部を入れてもよい                                                                          |
 
 Cron Triggerは失敗してもやり直さないので、届かない月は、手で実行してください。

@@ -4,6 +4,8 @@ export interface Env {
 	DISCORD_PUBLIC_KEY: string;
 	/** Botのトークン。/channel で、送り先のチャンネルにお知らせを送る */
 	DISCORD_BOT_TOKEN: string;
+	/** Developer Portalの Application ID。デプロイした直後の毎分の見回りで、コマンドを登録するのに使う */
+	DISCORD_APPLICATION_ID: string;
 	/** Botを使うDiscordサーバーのID。ほかのサーバーからのコマンドは受け付けない */
 	DISCORD_GUILD_ID: string;
 	/** 台帳を置くリポジトリ(「所有者/リポジトリ名」) */
@@ -14,6 +16,18 @@ export interface Env {
 	GITHUB_APP_CLIENT_ID: string;
 	/** GitHub Appの秘密鍵(PEM) */
 	GITHUB_APP_PRIVATE_KEY: string;
+	/** Workerの版の情報(wrangler.jsonc の version_metadata)。デプロイした直後かを、版を作った時刻で決める */
+	CF_VERSION_METADATA: VersionMetadata;
+}
+
+/** version_metadata のバインディングで渡される、Workerの版の情報 */
+export interface VersionMetadata {
+	/** 版のID */
+	id: string;
+	/** 版のタグ。付けていなければ空 */
+	tag: string;
+	/** 版を作った時刻(ISO 8601) */
+	timestamp: string;
 }
 
 /** Workerの実行コンテキストのうち、使うものだけ。返事を返した後も、終わるまで処理を続けさせる */
