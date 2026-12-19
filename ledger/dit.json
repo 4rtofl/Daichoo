@@ -1,0 +1,21 @@
+{
+	"questions": [
+		{
+			"id": "1583859300596719657",
+			"question": "Claude Opus 5.6 (or 5.5の後継)が2026 12/25までにリリースされる",
+			"authorId": "1148088717907595324",
+			"authorName": ".4rna",
+			"createdAt": "2026-12-19T23:51:23+09:00",
+			"betDeadline": "2026-12-20T23:59:00+09:00",
+			"resultAt": "2026-12-25T23:59:00+09:00",
+			"channelId": "1491729494581575723",
+			"messageId": "1583859301850812649",
+			"bets": [],
+			"closedAt": null,
+			"remindedAt": null,
+			"result": null,
+			"resolvedAt": null,
+			"paidAt": null
+		}
+	]
+}
