@@ -1,25 +1,22 @@
 // Discordに、このBotのスラッシュコマンド(src/interactions/commands.ts)を登録する。
 // wrangler.jsonc の DISCORD_GUILD_ID のサーバーのコマンドとして、一覧で丸ごと置き換える。
+// Workerはデプロイした直後に自分で登録するので、ふだんは要らない。デプロイせずに登録し直すときに使う。
 // 使い方: pnpm register-commands(.env の DISCORD_APPLICATION_ID と DISCORD_BOT_TOKEN を使う)
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DiscordApi } from "../src/discord/api.ts";
 import { defaultFetch } from "../src/http.ts";
-import { COMMANDS } from "../src/interactions/commands.ts";
+import { registerCommands } from "../src/interactions/register.ts";
 
 const applicationId = requireEnv("DISCORD_APPLICATION_ID");
 const botToken = requireEnv("DISCORD_BOT_TOKEN");
 const guildId = readGuildId();
 
 const discord = new DiscordApi(defaultFetch, botToken);
-const registered = await discord.putGuildCommands(
-	applicationId,
-	guildId,
-	COMMANDS,
-);
+const registered = await registerCommands(discord, applicationId, guildId);
 console.log(
-	`サーバー ${guildId} に登録しました: ${registered.map((command) => `/${command.name}`).join(", ")}`,
+	`サーバー ${guildId} に登録しました: ${registered.map((name) => `/${name}`).join(", ")}`,
 );
 
 function requireEnv(name: string): string {

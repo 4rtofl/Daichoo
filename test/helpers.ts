@@ -65,11 +65,18 @@ export function testEnv(publicKeyHex: string): Env {
 	return {
 		DISCORD_PUBLIC_KEY: publicKeyHex,
 		DISCORD_BOT_TOKEN: "test-bot-token",
+		DISCORD_APPLICATION_ID: APPLICATION_ID,
 		DISCORD_GUILD_ID: GUILD_ID,
 		GITHUB_REPOSITORY: REPOSITORY,
 		GITHUB_BRANCH: "main",
 		GITHUB_APP_CLIENT_ID: TEST_APP_CLIENT_ID,
 		GITHUB_APP_PRIVATE_KEY: TEST_APP_KEY.pkcs1,
+		// ずっと前に作った版にしておく(毎分の見回りで、コマンドを登録しない)
+		CF_VERSION_METADATA: {
+			id: "00000000-0000-0000-0000-000000000000",
+			tag: "",
+			timestamp: "2026-01-01T00:00:00.000Z",
+		},
 	};
 }
 
@@ -351,6 +358,10 @@ export class FakeDiscord {
 	createStatus = 200;
 	/** trueなら、送ったメッセージから埋め込みを外す(埋め込みリンクの権限がないとき) */
 	stripEmbeds = false;
+	/** サーバーのコマンドとして登録された一覧(登録した回ごと) */
+	readonly commandRegistrations: Record<string, unknown>[][] = [];
+	/** コマンドを登録しようとしたときに返すステータス */
+	registerStatus = 200;
 	private nextId = 1;
 
 	handle(request: RecordedRequest): Response | null {
@@ -398,6 +409,27 @@ export class FakeDiscord {
 				channel_id: editMatch[1],
 				embeds: body.embeds ?? [],
 			});
+		}
+		if (
+			request.method === "PUT" &&
+			path === `/applications/${APPLICATION_ID}/guilds/${GUILD_ID}/commands`
+		) {
+			if (this.registerStatus !== 200) {
+				return Response.json(
+					{ message: "Internal Server Error" },
+					{ status: this.registerStatus },
+				);
+			}
+			const commands = request.body as Record<string, unknown>[];
+			this.commandRegistrations.push(commands);
+			return Response.json(
+				commands.map((command, index) => ({
+					...command,
+					id: `70000000000000000${index}`,
+					application_id: APPLICATION_ID,
+					guild_id: GUILD_ID,
+				})),
+			);
 		}
 		const deleteMatch = /^\/channels\/\d+\/messages\/(\d+)$/.exec(path);
 		if (request.method === "DELETE" && deleteMatch?.[1]) {
