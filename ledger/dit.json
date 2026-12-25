@@ -35,8 +35,8 @@
 			],
 			"closedAt": "2026-12-20T23:59:02+09:00",
 			"remindedAt": "2026-12-25T23:59:02+09:00",
-			"result": null,
-			"resolvedAt": null,
+			"result": "yes",
+			"resolvedAt": "2026-12-25T23:59:36+09:00",
 			"paidAt": null
 		}
 	]
